@@ -467,3 +467,23 @@ h1 { font-family: var(--font-display); font-size: 18px; font-weight: 800; letter
   .top-btn .long { display: none; }
   .top-btn .short { display: inline; }
 }
+
+
+/* Accessibility: visible keyboard focus and reduced-motion support. */
+.btn:focus-visible,
+.tile:focus-visible,
+.seg-btn:focus-visible,
+.top-btn:focus-visible,
+.matchup-summary:focus-visible,
+.demo-skip:focus-visible {
+  outline: 3px solid var(--blue-team);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -30,7 +30,11 @@
     background: var(--accent); color: white; border: none; border-radius: 4px;
     padding: 9px 12px; font-weight: 600; cursor: pointer;
   }
-  input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+  .skip-link { position: absolute; left: 12px; top: -60px; z-index: 10; padding: 10px 14px; background: var(--ink); color: white; border-radius: 4px; }
+  .skip-link:focus { top: 12px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  .chart-summary { color: var(--muted); font-size: .9rem; line-height: 1.5; margin: 4px 0 12px; }
   #status { color: var(--muted); margin: 14px 0 22px; min-height: 1.5em; }
   .row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(290px, 1fr); gap: 24px; }
   section { border-top: 2px solid var(--ink); padding: 16px; background: var(--panel); }
@@ -64,7 +68,8 @@
 </style>
 </head>
 <body>
-<main>
+<a class="skip-link" href="#main-content">Skip to dashboard content</a>
+<main id="main-content">
   <header>
     <div><h1>Royale Training Dashboard</h1>
       <p>Recurrent PPO in a deterministic simulator</p></div>
@@ -80,7 +85,8 @@
     <div class="charts"><section aria-labelledby="history-title">
       <h2 id="history-title">Original training evaluation</h2>
       <p>Win rate against the built-in mirror opponent at 1.0× elixir.</p>
-      <canvas id="history" width="640" height="350" role="img" aria-label="Win-rate chart awaiting a log"></canvas>
+      <canvas id="history" width="640" height="350" aria-hidden="true"></canvas>
+      <p id="history-summary" class="chart-summary">Load a training log to read the win-rate trend.</p>
       <dl class="metrics">
         <div><dt>Win rate</dt><dd id="wins">—</dd></div>
         <div><dt>Mean reward</dt><dd id="reward">—</dd></div>
@@ -90,9 +96,10 @@
     <section aria-labelledby="validation-title">
       <h2 id="validation-title">Fine-tuning validation</h2>
       <p>Match scores give a win one point and a draw half a point.</p>
-      <canvas id="validation" width="640" height="270" role="img" aria-label="Fine-tuning validation chart awaiting data"></canvas>
+      <canvas id="validation" width="640" height="270" aria-hidden="true"></canvas>
+      <p id="validation-summary" class="chart-summary">Validation trend will be summarized here when evidence is loaded.</p>
       <div class="series-key"><span><i class="dot"></i>Built-in mirror</span><span><i class="dot holdout"></i>Held-out decks</span></div>
-      <p id="validation-status">Awaiting validation data.</p>
+      <p id="validation-status" role="status" aria-live="polite">Awaiting validation data.</p>
     </section></div>
     <section aria-labelledby="arena-title">
       <h2 id="arena-title">Card placements</h2>
@@ -101,7 +108,8 @@
         <input id="epoch" type="range" min="1" max="1" value="1" disabled>
         <div class="range"><span>Epoch 1</span><span id="last"></span></div>
       </div>
-      <canvas id="arena" width="270" height="510" role="img" aria-label="Placement heatmap awaiting a log"></canvas>
+      <canvas id="arena" width="270" height="510" aria-hidden="true"></canvas>
+      <p id="arena-summary" class="chart-summary">Placement distribution will be described here for the selected epoch.</p>
       <div class="legend"><span>0</span><span aria-hidden="true"></span><span id="peak">0 per tile</span></div>
     </section>
   </div>
@@ -109,21 +117,21 @@
     <section aria-labelledby="baseline-title">
       <h2 id="baseline-title">Epoch 250 baseline evaluations</h2>
       <div class="table-scroll"><table>
-        <thead><tr><th scope="col">Opponent protocol</th><th scope="col">Matches</th><th scope="col">Win rate</th></tr></thead>
+        <caption class="sr-only">Baseline win rates by opponent protocol</caption><thead><tr><th scope="col">Opponent protocol</th><th scope="col">Matches</th><th scope="col">Win rate</th></tr></thead>
         <tbody id="baseline"></tbody>
       </table></div>
     </section>
     <section aria-labelledby="final-title">
       <h2 id="final-title">Independent checkpoint comparison</h2>
-      <p id="final-status">Awaiting the paired stage 4 evaluation on fresh seeds.</p>
+      <p id="final-status" role="status" aria-live="polite">Awaiting the paired stage 4 evaluation on fresh seeds.</p>
       <div class="table-scroll" id="final-results" hidden><table>
-        <thead><tr><th scope="col">Checkpoint</th><th scope="col">Stage 4 wins / matches</th><th scope="col">95% interval</th><th scope="col">Held-out wins / matches</th><th scope="col">Built-in mirror wins / matches</th></tr></thead>
+        <caption class="sr-only">Independent checkpoint evaluation results</caption><thead><tr><th scope="col">Checkpoint</th><th scope="col">Stage 4 wins / matches</th><th scope="col">95% interval</th><th scope="col">Held-out wins / matches</th><th scope="col">Built-in mirror wins / matches</th></tr></thead>
         <tbody id="final"></tbody>
       </table></div>
     </section>
     <section aria-labelledby="latency-title">
       <h2 id="latency-title">Recorded perception and CPU inference</h2>
-      <p id="latency">Awaiting fixture timing data.</p>
+      <p id="latency" role="status" aria-live="polite">Awaiting fixture timing data.</p>
       <p>Fixture evidence comes from a synthetic troop reveal over a recorded still. Full-battle accuracy awaits a labelled recording.</p>
     </section>
     <section aria-labelledby="simulation-title">
@@ -143,6 +151,7 @@
   let peak = 0;
 
   function parseLog(raw) {
+    if (raw.length > 10 * 1024 * 1024) throw new Error('The selected log exceeds the 10 MB safety limit.');
     const parsed = new Map();
     raw.split(/\r?\n/).forEach((line, index) => {
       if (!line.trim()) return;
@@ -157,6 +166,7 @@
           !Number.isFinite(item.mean_reward) || !Array.isArray(item.placements))
         throw new Error(`Line ${index + 1} is missing evaluation fields.`);
       if (parsed.has(item.epoch)) throw new Error(`Epoch ${item.epoch} occurs twice.`);
+      if (item.placements.length > 500000) throw new Error(`Epoch ${item.epoch} contains too many placements.`);
       item.counts = new Uint32Array(boardWidth * boardHeight);
       item.placement_count = item.placements.length;
       for (const {x, y} of item.placements) {
@@ -211,13 +221,19 @@
         ctx.fill();
       }
     }
-    canvas.setAttribute('aria-label', legend);
+    canvas.setAttribute('aria-hidden', 'true');
   }
 
   function drawHistory(active) {
     const last = rows.at(-1)?.epoch ?? 1;
     const label = active ? `Epoch ${active.epoch} win rate ${percent(active.win_rate)}.` : 'Win rate by epoch.';
     drawSeries($('history'), [{points: rows, color: '#00695d', key: 'win_rate'}], 1, last, active, label);
+    const values = rows.map(row => row.win_rate);
+    const best = Math.max(...values);
+    const worst = Math.min(...values);
+    $('history-summary').textContent = rows.length
+      ? `Training history: ${rows.length} evaluations from epoch ${rows[0].epoch} to ${last}. Win rate ranged from ${percent(worst)} to ${percent(best)}. ${active ? `Selected epoch ${active.epoch}: ${percent(active.win_rate)} win rate across ${active.games ?? 'an unspecified number of'} games.` : ''}`
+      : 'No training evaluations are loaded.';
   }
 
   function drawArena(row) {
@@ -247,9 +263,17 @@
       ctx.fillRect((index % boardWidth) * cell, screenY(Math.floor(index / boardWidth)), cell, cell);
     });
     ctx.globalAlpha = 1;
-    canvas.setAttribute('aria-label', row
-      ? `Arena heatmap for epoch ${row.epoch} with ${row.placement_count} card placements. Player side is at the bottom.`
-      : 'Arena awaiting an evaluated epoch.');
+    canvas.setAttribute('aria-hidden', 'true');
+    if (!row) {
+      $('arena-summary').textContent = 'No evaluated epoch is selected.';
+    } else {
+      const busiest = Array.from(row.counts, (count, index) => ({count, x: index % boardWidth, y: Math.floor(index / boardWidth)}))
+        .filter(tile => tile.count > 0).sort((a, b) => b.count - a.count).slice(0, 5);
+      const locations = busiest.length
+        ? busiest.map(tile => `(${tile.x}, ${tile.y}): ${tile.count}`).join('; ')
+        : 'no placements recorded';
+      $('arena-summary').textContent = `Epoch ${row.epoch}: ${row.placement_count} total placements. Most-used board tiles (x, y): ${locations}. Player side is at the bottom.`;
+    }
   }
 
   function selectEpoch() {
@@ -306,6 +330,7 @@
         {points: validation, key: 'holdout_win_rate', color: '#a65034'},
       ], validation[0].epoch, latest.epoch, latest, label);
       $('validation-status').textContent = label;
+      $('validation-summary').textContent = `Validation trend across ${validation.length} checkpoints. Latest: mirror ${percent(latest.mirror_win_rate)} from ${mirror.n} matches; held-out decks ${percent(latest.holdout_win_rate)} from ${heldoutGames} matches.`;
     }
     for (const row of data.baseline) {
       addRow($('baseline'), [row.opponent, row.n ?? row.total_games, percent(row.win_rate ?? row.mean_win_rate)]);
@@ -328,7 +353,10 @@
   $('file').addEventListener('change', async ({target}) => {
     const file = target.files[0];
     if (!file) return;
-    try { loadRows(parseLog(await file.text()), file.name); }
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error('The selected log exceeds the 10 MB safety limit.');
+      loadRows(parseLog(await file.text()), file.name);
+    }
     catch (error) { $('status').textContent = error.message; }
   });
   drawHistory();
